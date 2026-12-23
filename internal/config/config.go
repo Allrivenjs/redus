@@ -41,7 +41,7 @@ type Config struct {
 	AgendaWidth  int    `json:"agenda_width"`
 	AgendaHeight int    `json:"agenda_height"`
 
-	// Chrome/Chromium con el que se abren reuniones y la agenda.
+	// Chrome/Chromium con el que se abren las reuniones.
 	Browser string `json:"browser"`
 	// Perfil de Chrome por cuenta (correo -> "Profile 3"). Las cuentas que no
 	// estén se detectan solas desde el Local State de Chrome.

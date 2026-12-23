@@ -91,7 +91,7 @@ func LoadOverride() Override {
 }
 
 func SaveOverride(o Override) error {
-	return writeFile(overrideFile(), []byte(string(o)+"\n"))
+	return WriteFile(overrideFile(), []byte(string(o)+"\n"))
 }
 
 // LoadNotified devuelve los avisos ya enviados (clave -> hora de envío).
@@ -119,11 +119,11 @@ func writeJSON(path string, v any) error {
 	if err != nil {
 		return err
 	}
-	return writeFile(path, b)
+	return WriteFile(path, b)
 }
 
-// writeFile escribe de forma atómica para que la barra nunca lea un archivo a medias.
-func writeFile(path string, b []byte) error {
+// WriteFile escribe de forma atómica para que la barra y el panel nunca lean un archivo a medias.
+func WriteFile(path string, b []byte) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}

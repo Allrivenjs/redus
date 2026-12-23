@@ -220,7 +220,7 @@ func (d *daemon) sync(ctx context.Context) {
 	if len(accounts) > 0 && cache.Errors == nil {
 		d.lastSyncOK = now
 	}
-	// la ventana de agenda, si está abierta, se recarga sola con este archivo
+	// el panel de agenda, si está abierto, se actualiza solo con este archivo
 	if _, err := agenda.Write(cache, now); err != nil {
 		log.Printf("generando agenda: %v", err)
 	}
@@ -240,7 +240,7 @@ func (d *daemon) maybeAgenda(now time.Time) {
 		log.Printf("generando agenda: %v", err)
 		return
 	}
-	if err := agenda.Open(path, d.cfg.Browser, d.cfg.AgendaWidth, d.cfg.AgendaHeight); err != nil {
+	if err := agenda.Open(path, d.cfg.AgendaWidth, d.cfg.AgendaHeight, false); err != nil {
 		log.Printf("abriendo agenda: %v", err)
 		return
 	}

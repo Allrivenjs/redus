@@ -8,7 +8,8 @@ dunst + waybar), con no molestar automático mientras estás en una llamada.
 - **Barra**: módulo `custom/redus` junto al reloj con la próxima reunión y
   cuenta regresiva; al pasar el mouse, la agenda de hoy y mañana.
 - **Agenda del día**: de lunes a viernes, al iniciar sesión por la mañana se
-  abre una ventana con tus reuniones del día en formato calendario.
+  abre un panel nativo con tus reuniones del día en formato calendario. Flota
+  sobre el escritorio sin mover tus ventanas ni abrir el navegador.
 - **Llamadas**: si un programa usa el micrófono (salvo Discord, cava, etc.)
   pausa dunst; al colgar lo reanuda y aparece lo que quedó en cola.
 
@@ -19,10 +20,10 @@ make install     # compila, instala el servicio y el módulo de waybar
 redus status     # diagnóstico
 ```
 
-Requiere Go, `pactl` (PipeWire), `dunstctl`, `notify-send`, `rofi`,
+Requiere Go, Rust (`cargo`), `gtk4`, `gtk4-layer-shell`, `pactl` (PipeWire), `dunstctl`, `notify-send`, `rofi`,
 `xdg-open`. El instalador:
 
-1. Deja el binario en `~/.local/bin/redus`.
+1. Deja `redus` y `redus-panel` en `~/.local/bin`.
 2. Instala y arranca `redus.service` (systemd de usuario).
 3. Crea `~/.config/waybar/layouts/redus.jsonc` (tu layout actual con
    `custom/redus` después del reloj) y apunta HyDE a ese layout. HyDE copia el
@@ -136,11 +137,6 @@ otro, fíjalo en la config:
 Además, a los enlaces de Meet y Calendar se les agrega `authuser=<correo>`
 para que Google use esa cuenta aunque el perfil tenga varias sesiones.
 
-Los enlaces de la vista de agenda pasan por el protocolo `redus://` (lo
-registra el instalador), porque la página corre dentro de Chrome y abriría
-todo en su propio perfil. La primera vez Chrome pregunta si abrir
-`xdg-open`: marca *Permitir siempre* y acepta.
-
 `ignore_apps` se compara (sin mayúsculas, por contenido) con el nombre de la
 aplicación y el binario que captura el micrófono. Para ver qué detecta:
 `redus status` mientras estás en la llamada.
@@ -163,10 +159,12 @@ Tras cambiarla: `systemctl --user restart redus`.
   avisa "En curso: empezó hace N min" mientras no termine. Una reunión
   invitada en dos cuentas avisa una vez.
 
-- **Agenda del día**: HTML local en `~/.cache/redus/agenda.html`, que el
-  daemon regenera en cada sincronización (la ventana se recarga sola cada
-  2 min). Se abre con el navegador en modo `--app` y se hace flotante con
-  `hyprctl` (sintaxis Lua de Hyprland ≥ 0.55, con la clásica de respaldo).
+- **Agenda del día**: `redus-panel` (en `panel/`, Rust + GTK4) es una
+  superficie layer-shell, como waybar o rofi: Hyprland no la acomoda en el
+  mosaico. Dibuja `~/.cache/redus/agenda.json`, que el daemon recalcula en cada
+  sincronización, y se actualiza sola. Se cierra con Esc, `q` o la ✕. Al
+  abrirse sola no toma el teclado: Esc funciona después de hacer clic en ella.
+  *Unirse* abre la reunión con `redus open`, en el perfil de su cuenta.
   Se abre una vez por día (`~/.cache/redus/agenda-shown`), la primera vez
   que el daemon corre dentro de la franja en un día de `agenda_days`. Espera
   a la primera sincronización; si no hay red, abre con el caché a los 2 min.

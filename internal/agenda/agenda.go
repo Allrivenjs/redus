@@ -1,29 +1,19 @@
-// Package agenda genera la vista del día (HTML local) y la abre como ventana
-// flotante en Hyprland.
+// Package agenda calcula la vista del día y la muestra en redus-panel, un
+// panel nativo (GTK4 + layer-shell) que solo dibuja lo que se calcula aquí.
 package agenda
 
 import (
-	"bytes"
-	_ "embed"
 	"encoding/json"
 	"fmt"
-	"html/template"
-	"os"
+	"net/url"
 	"path/filepath"
 	"slices"
 	"sort"
 	"time"
 
-	"github.com/Allrivenjs/redus/internal/browser"
 	"github.com/Allrivenjs/redus/internal/config"
 	"github.com/Allrivenjs/redus/internal/store"
 )
-
-//go:embed agenda.html.tmpl
-var pageTmpl string
-
-// Title es el título de la ventana; sirve para encontrarla en Hyprland.
-const Title = "redus · agenda"
 
 const pxPerHour = 64
 
@@ -31,61 +21,58 @@ var palette = []string{"#89b4fa", "#cba6f7", "#a6e3a1", "#fab387", "#94e2d5", "#
 
 // Block es una reunión ya ubicada en la grilla del día.
 type Block struct {
-	Title    string
-	Account  string
-	Color    string
-	Link     template.URL // redus:// hacia la videollamada o el evento
-	HasJoin  bool
-	TimeText string
-	Top      int     // px desde el inicio de la grilla
-	Height   int     // px
-	Left     float64 // % del ancho
-	Width    float64 // %
-	StartMS  int64
-	EndMS    int64
-	Short    bool // muy corta para mostrar dos líneas
+	Title    string  `json:"title"`
+	Account  string  `json:"account"`
+	Color    string  `json:"color"`
+	Link     string  `json:"link"` // la videollamada o, si no tiene, el evento
+	Join     string  `json:"join"` // solo la videollamada
+	TimeText string  `json:"time_text"`
+	Top      int     `json:"top"`    // px desde el inicio de la grilla
+	Height   int     `json:"height"` // px
+	Left     float64 `json:"left"`   // % del ancho
+	Width    float64 `json:"width"`  // %
+	StartMS  int64   `json:"start_ms"`
+	EndMS    int64   `json:"end_ms"`
+	Short    bool    `json:"short"` // muy corta para mostrar dos líneas
 }
 
 type Hour struct {
-	Label string
-	Top   int
+	Label string `json:"label"`
+	Top   int    `json:"top"`
 }
 
 type AllDay struct {
-	Title   string
-	Account string
-	Color   string
+	Title string `json:"title"`
+	Color string `json:"color"`
 }
 
 type Upcoming struct {
-	Time    string
-	Title   string
-	Account string
-	Color   string
+	Time  string `json:"time"`
+	Title string `json:"title"`
+	Color string `json:"color"`
 }
 
 type Legend struct {
-	Account string
-	Color   string
+	Account string `json:"account"`
+	Color   string `json:"color"`
 }
 
+// Page es lo que lee redus-panel (panel/src/model.rs tiene la misma forma).
 type Page struct {
-	Title       string
-	DateLabel   string
-	Summary     string
-	Blocks      []Block
-	Hours       []Hour
-	GridHeight  int
-	GridStartMS int64
-	PxPerMin    float64
-	AllDay      []AllDay
-	Tomorrow    []Upcoming
-	TomorrowLbl string
-	Legend      []Legend
-	MultiAcc    bool
-	Synced      string
-	Errors      []string
-	EventsJSON  template.JS
+	DateLabel   string     `json:"date_label"`
+	Summary     string     `json:"summary"`
+	Blocks      []Block    `json:"blocks"`
+	Hours       []Hour     `json:"hours"`
+	GridHeight  int        `json:"grid_height"`
+	GridStartMS int64      `json:"grid_start_ms"`
+	PxPerMin    float64    `json:"px_per_min"`
+	AllDay      []AllDay   `json:"all_day"`
+	Tomorrow    []Upcoming `json:"tomorrow"`
+	TomorrowLbl string     `json:"tomorrow_label"`
+	Legend      []Legend   `json:"legend"`
+	MultiAcc    bool       `json:"multi_account"`
+	Synced      string     `json:"synced"`
+	Errors      []string   `json:"errors"`
 }
 
 // Build arma los datos de la página para el día de now.
@@ -106,7 +93,11 @@ func Build(c store.Cache, now time.Time) Page {
 	}
 
 	var timed []store.Event
-	p := Page{Title: Title, MultiAcc: len(c.Accounts) > 1}
+	p := Page{
+		MultiAcc: len(c.Accounts) > 1,
+		// listas vacías y no null en el JSON
+		Blocks: []Block{}, AllDay: []AllDay{}, Tomorrow: []Upcoming{}, Legend: []Legend{}, Errors: []string{},
+	}
 	seen := map[string]bool{} // misma reunión en dos cuentas: se muestra una vez
 	for _, e := range c.Events {
 		if !e.Start.Before(dayEnd) || !e.End.After(day) {
@@ -118,7 +109,7 @@ func Build(c store.Cache, now time.Time) Page {
 		}
 		seen[dup] = true
 		if e.AllDay {
-			p.AllDay = append(p.AllDay, AllDay{Title: e.Title, Account: e.Account, Color: color(e.Account)})
+			p.AllDay = append(p.AllDay, AllDay{Title: e.Title, Color: color(e.Account)})
 			continue
 		}
 		timed = append(timed, e)
@@ -151,32 +142,23 @@ func Build(c store.Cache, now time.Time) Page {
 
 	cols := layoutColumns(timed)
 	var total time.Duration
-	var js []map[string]any
 	for i, e := range timed {
 		s := clamp(e.Start.Local(), gridStart, dayEnd)
 		en := clamp(e.End.Local(), gridStart, dayEnd)
 		top := int(s.Sub(gridStart).Minutes() * p.PxPerMin)
 		h := max(int(en.Sub(s).Minutes()*p.PxPerMin), 22)
-		link := e.JoinURL
+		join := webURL(e.JoinURL)
+		link := join
 		if link == "" {
-			link = e.HTMLLink
-		}
-		// los enlaces pasan por redus para abrirse en el perfil de la cuenta
-		via := ""
-		if link != "" {
-			via = browser.SchemeURL(link, e.Account)
-		}
-		join := ""
-		if e.JoinURL != "" {
-			join = browser.SchemeURL(e.JoinURL, e.Account)
+			link = webURL(e.HTMLLink)
 		}
 		w := 100.0 / float64(cols[i].of)
 		b := Block{
 			Title:    e.Title,
 			Account:  e.Account,
 			Color:    color(e.Account),
-			Link:     template.URL(via),
-			HasJoin:  e.JoinURL != "",
+			Link:     link,
+			Join:     join,
 			TimeText: e.Start.Local().Format("15:04") + "–" + e.End.Local().Format("15:04"),
 			Top:      top,
 			Height:   h,
@@ -188,16 +170,7 @@ func Build(c store.Cache, now time.Time) Page {
 		}
 		p.Blocks = append(p.Blocks, b)
 		total += en.Sub(s)
-		js = append(js, map[string]any{
-			"title": e.Title, "start": b.StartMS, "end": b.EndMS,
-			"join": join, "account": e.Account, "time": b.TimeText,
-		})
 	}
-	ej, _ := json.Marshal(js)
-	if js == nil {
-		ej = []byte("[]")
-	}
-	p.EventsJSON = template.JS(ej)
 
 	p.DateLabel = fmt.Sprintf("%s %d de %s", weekdays[now.Weekday()], now.Day(), months[now.Month()-1])
 	switch n := len(timed); n {
@@ -223,7 +196,7 @@ func Build(c store.Cache, now time.Time) Page {
 		if e.AllDay || e.Start.Before(tomorrow) || !e.Start.Before(tEnd) {
 			continue
 		}
-		p.Tomorrow = append(p.Tomorrow, Upcoming{Time: e.Start.Local().Format("15:04"), Title: e.Title, Account: e.Account, Color: color(e.Account)})
+		p.Tomorrow = append(p.Tomorrow, Upcoming{Time: e.Start.Local().Format("15:04"), Title: e.Title, Color: color(e.Account)})
 	}
 
 	for _, a := range c.Accounts {
@@ -279,35 +252,25 @@ func layoutColumns(evs []store.Event) []colPos {
 	return res
 }
 
-// Render escribe la página.
-func Render(p Page) ([]byte, error) {
-	t, err := template.New("agenda").Parse(pageTmpl)
-	if err != nil {
-		return nil, err
+// webURL deja pasar solo enlaces http(s): vienen de invitaciones de terceros.
+func webURL(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
+		return ""
 	}
-	var b bytes.Buffer
-	err = t.Execute(&b, p)
-	return b.Bytes(), err
+	return raw
 }
 
-// File es la ruta del HTML generado.
-func File() string { return filepath.Join(config.CacheDir(), "agenda.html") }
+// File es la ruta de los datos que lee el panel.
+func File() string { return filepath.Join(config.CacheDir(), "agenda.json") }
 
-// Write genera el HTML con el caché actual.
+// Write guarda la vista del día calculada con el caché actual.
 func Write(c store.Cache, now time.Time) (string, error) {
-	b, err := Render(Build(c, now))
+	b, err := json.Marshal(Build(c, now))
 	if err != nil {
 		return "", err
 	}
-	path := File()
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return "", err
-	}
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, b, 0o600); err != nil {
-		return "", err
-	}
-	return path, os.Rename(tmp, path)
+	return File(), store.WriteFile(File(), b)
 }
 
 var weekdays = [...]string{"Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"}

@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/Allrivenjs/redus/internal/agenda"
-	"github.com/Allrivenjs/redus/internal/browser"
 	"github.com/Allrivenjs/redus/internal/calls"
 	"github.com/Allrivenjs/redus/internal/config"
 	"github.com/Allrivenjs/redus/internal/daemon"
@@ -77,15 +76,6 @@ func run(args []string) error {
 			acc = args[2]
 		}
 		return daemon.Opener(cfg).Open(args[1], acc)
-	case "open-uri": // lo invoca xdg-open con enlaces redus:// de la agenda
-		if len(args) < 2 {
-			return fmt.Errorf("uso: redus open-uri redus://open?url=...")
-		}
-		link, acc, ok := browser.ParseSchemeURL(args[1])
-		if !ok {
-			return fmt.Errorf("enlace no válido: %s", args[1])
-		}
-		return daemon.Opener(cfg).Open(link, acc)
 	case "profiles":
 		c, _ := store.LoadCache()
 		o := daemon.Opener(cfg)
@@ -121,7 +111,7 @@ func openAgenda(cfg config.Config) error {
 	if err != nil {
 		return err
 	}
-	return agenda.Open(path, cfg.Browser, cfg.AgendaWidth, cfg.AgendaHeight)
+	return agenda.Open(path, cfg.AgendaWidth, cfg.AgendaHeight, true)
 }
 
 func printWaybar(cfg config.Config) error {

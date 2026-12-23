@@ -113,35 +113,6 @@ func WithAuthUser(link, account string) string {
 	return u.String()
 }
 
-// Scheme es el protocolo con que la vista de agenda le pide a redus abrir un
-// enlace: redus://open?url=<enlace>&account=<correo>.
-const Scheme = "redus"
-
-// SchemeURL arma un enlace redus:// para usar dentro de la agenda.
-func SchemeURL(link, account string) string {
-	q := url.Values{"url": {link}}
-	if account != "" {
-		q.Set("account", account)
-	}
-	return Scheme + "://open?" + q.Encode()
-}
-
-// ParseSchemeURL extrae el enlace y la cuenta de un redus://open?...
-// Solo acepta destinos http(s), para que una página no pueda pedir abrir
-// otra cosa a través del protocolo.
-func ParseSchemeURL(raw string) (link, account string, ok bool) {
-	u, err := url.Parse(raw)
-	if err != nil || u.Scheme != Scheme || u.Host != "open" {
-		return "", "", false
-	}
-	link = u.Query().Get("url")
-	t, err := url.Parse(link)
-	if err != nil || (t.Scheme != "https" && t.Scheme != "http") || t.Host == "" {
-		return "", "", false
-	}
-	return link, u.Query().Get("account"), true
-}
-
 func start(name string, args ...string) error {
 	cmd := exec.Command(name, args...)
 	if err := cmd.Start(); err != nil {

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Instala redus: binario, servicio de systemd y módulo de waybar (HyDE).
+# Instala redus: binarios, servicio de systemd y módulo de waybar (HyDE).
 # Es idempotente: se puede correr de nuevo tras cada cambio.
 set -euo pipefail
 
@@ -11,7 +11,8 @@ state="${XDG_STATE_HOME:-$HOME/.local/state}/hyde/staterc"
 
 echo "==> Compilando"
 mkdir -p "$bin"
-(cd "$repo" && go build -o "$bin/redus" ./cmd/redus)
+make -C "$repo" build
+install -m755 "$repo/bin/redus" "$repo/bin/redus-panel" "$bin/"
 
 echo "==> Servicio de systemd"
 mkdir -p "$cfg/systemd/user"
@@ -20,12 +21,9 @@ systemctl --user daemon-reload
 systemctl --user enable redus.service >/dev/null
 systemctl --user restart redus.service
 
-echo "==> Protocolo redus:// (enlaces de la agenda)"
-apps="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
-mkdir -p "$apps"
-sed "s|^Exec=redus |Exec=$bin/redus |" "$repo/contrib/desktop/redus-open.desktop" >"$apps/redus-open.desktop"
-xdg-mime default redus-open.desktop x-scheme-handler/redus
-update-desktop-database "$apps" 2>/dev/null || true
+# restos de la agenda en Chrome (versiones anteriores)
+rm -f "${XDG_DATA_HOME:-$HOME/.local/share}/applications/redus-open.desktop"
+rm -f "${XDG_CACHE_HOME:-$HOME/.cache}/redus/agenda.html"
 
 echo "==> Módulo de waybar"
 mkdir -p "$wb/modules" "$wb/layouts"

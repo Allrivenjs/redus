@@ -1,0 +1,35 @@
+/* Catppuccin Mocha, igual que el módulo de waybar */
+window.redus { background: transparent; color: #cdd6f4; font-family: "Inter", "Noto Sans", sans-serif; font-size: 14px; }
+.redus .frame { background: #1e1e2e; border: 1px solid #45475a; border-radius: 14px; padding: 18px 22px; }
+.redus label { color: #cdd6f4; }
+.redus .date { font-size: 22px; font-weight: 700; }
+.redus .dim, .redus .dim label { color: #a6adc8; font-size: 13px; }
+.redus .faint { color: #7f849c; font-size: 12px; }
+.redus .err { color: #f38ba8; font-size: 12px; }
+.redus .clock { color: #a6adc8; font-family: "JetBrains Mono", monospace; font-size: 26px; font-weight: 600; }
+.redus button { background: none; border: none; box-shadow: none; outline: none; min-width: 0; min-height: 0; text-shadow: none; }
+.redus .close { padding: 4px 9px; border-radius: 8px; }
+.redus .close label { color: #a6adc8; }
+.redus .close:hover { background: #313244; }
+
+.redus .next { background: #313244; border-radius: 10px; border-left: 4px solid #89b4fa; padding: 10px 14px; }
+.redus .next.soon { border-left-color: #f9e2af; }
+.redus .next.now { border-left-color: #f38ba8; }
+.redus .next .what { font-weight: 600; font-size: 15px; }
+.redus .join { background: #89b4fa; padding: 7px 14px; border-radius: 8px; }
+.redus .join label { color: #11111b; font-weight: 700; }
+.redus .join:hover { background: #b4d0fb; }
+.redus .next.now .join { background: #f38ba8; }
+
+.redus .chip { background: #313244; border-radius: 8px; border-left: 3px solid; padding: 3px 10px; font-size: 12px; }
+.redus .hour-line { background: #313244; min-height: 1px; }
+.redus .hour { color: #7f849c; font-family: "JetBrains Mono", monospace; font-size: 12px; }
+.redus .ev { border-radius: 7px; border-left: 3px solid; padding: 3px 8px; }
+.redus .ev.short { padding: 0 8px; }
+.redus .ev .t { font-weight: 600; font-size: 13px; }
+.redus .ev .m { color: #bac2de; font-size: 12px; }
+.redus .ev.past { opacity: .45; }
+.redus .ev:focus-visible, .redus .join:focus-visible, .redus .close:focus-visible { outline: 2px solid #cdd6f4; }
+.redus .now-line { background: #f38ba8; min-height: 2px; }
+.redus .rule { background: #313244; min-height: 1px; }
+.redus scrolledwindow, .redus viewport { background: none; border: none; }

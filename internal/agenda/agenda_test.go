@@ -1,6 +1,8 @@
 package agenda
 
 import (
+	"encoding/json"
+	"os/exec"
 	"strings"
 	"testing"
 	"time"
@@ -56,25 +58,52 @@ func TestBuildLayout(t *testing.T) {
 	if p.DateLabel != "Viernes 6 de noviembre" || p.TomorrowLbl != "Lunes" {
 		t.Fatalf("fecha %q / %q", p.DateLabel, p.TomorrowLbl)
 	}
-	html, err := Render(p)
-	if err != nil {
-		t.Fatal(err)
+}
+
+// Los enlaces vienen de invitaciones de terceros: solo pasan los http(s).
+func TestBuildLinks(t *testing.T) {
+	mk := func(join, html string) Block {
+		c := store.Cache{Accounts: []string{"a"}, Events: []store.Event{
+			{ID: "1", Title: "x", Start: at(10, 0), End: at(11, 0), Account: "a", JoinURL: join, HTMLLink: html},
+		}}
+		return Build(c, at(8, 0)).Blocks[0]
 	}
-	if !strings.Contains(string(html), "<title>redus · agenda</title>") {
-		t.Fatal("falta el título de la ventana")
+	const cal = "https://www.google.com/calendar/event?eid=1"
+	for _, bad := range []string{"javascript:alert(1)", "file:///etc/passwd", "--flag", ""} {
+		if b := mk(bad, cal); b.Join != "" || b.Link != cal {
+			t.Errorf("%q: join %q link %q", bad, b.Join, b.Link)
+		}
+		if b := mk("", bad); b.Link != "" {
+			t.Errorf("evento %q: link %q", bad, b.Link)
+		}
+	}
+	if b := mk("https://meet.google.com/a", cal); b.Join != "https://meet.google.com/a" || b.Link != b.Join {
+		t.Errorf("enlace válido: %+v", b)
 	}
 }
 
-func TestRenderEscapes(t *testing.T) {
-	c := store.Cache{Accounts: []string{"a"}, Events: []store.Event{
-		{ID: "1", Title: `<script>alert(1)</script>`, Start: at(10, 0), End: at(11, 0), Account: "a", JoinURL: "javascript:alert(1)"},
-	}}
-	html, err := Render(Build(c, at(8, 0)))
+// El panel espera listas, no null.
+func TestEmptyDayJSON(t *testing.T) {
+	b, err := json.Marshal(Build(store.Cache{}, at(8, 0)))
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := string(html)
-	if strings.Contains(s, "<script>alert(1)</script>") || strings.Contains(s, `href="javascript:`) {
-		t.Fatal("contenido del evento sin escapar")
+	if strings.Contains(string(b), "null") {
+		t.Fatalf("null en el JSON: %s", b)
+	}
+}
+
+func TestWaitStarted(t *testing.T) {
+	for _, c := range []struct {
+		script string
+		fails  bool
+	}{{"exit 1", true}, {"exit 0", false}, {"exec sleep 2", false}} {
+		cmd := exec.Command("sh", "-c", c.script)
+		if err := cmd.Start(); err != nil {
+			t.Fatal(err)
+		}
+		if err := waitStarted(cmd, 300*time.Millisecond); (err != nil) != c.fails {
+			t.Errorf("%q: %v", c.script, err)
+		}
 	}
 }

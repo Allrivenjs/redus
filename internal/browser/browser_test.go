@@ -41,21 +41,3 @@ func TestWithAuthUser(t *testing.T) {
 		}
 	}
 }
-
-func TestSchemeRoundTrip(t *testing.T) {
-	link := "https://meet.google.com/abc?x=1&y=2"
-	l, a, ok := ParseSchemeURL(SchemeURL(link, "jaime@adipa.co"))
-	if !ok || l != link || a != "jaime@adipa.co" {
-		t.Fatalf("ida y vuelta: %q %q %v", l, a, ok)
-	}
-	for _, bad := range []string{
-		SchemeURL("javascript:alert(1)", ""),
-		SchemeURL("file:///etc/passwd", ""),
-		"redus://otro?url=https://x.com",
-		"https://meet.google.com/abc",
-	} {
-		if _, _, ok := ParseSchemeURL(bad); ok {
-			t.Errorf("debería rechazar %s", bad)
-		}
-	}
-}

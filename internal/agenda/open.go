@@ -1,97 +1,62 @@
 package agenda
 
 import (
-	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"strconv"
 	"strings"
+	"syscall"
 	"time"
 )
 
-// Open muestra la agenda como ventana flotante. Usa el navegador en modo app
-// (sin barras); si ya hay una ventana de agenda abierta, la reemplaza. Fuera
-// de Hyprland, o sin ese navegador, cae a xdg-open.
-func Open(path, browser string, width, height int) error {
-	env := sessionEnv()
-	url := "file://" + path
+// panelBin es el binario del panel; se instala junto a redus.
+const panelBin = "redus-panel"
 
-	if browser != "" {
-		if _, err := exec.LookPath(browser); err == nil && env.has("HYPRLAND_INSTANCE_SIGNATURE") {
-			for _, addr := range findWindows(env) {
-				hyprDispatch(env, fmt.Sprintf(`hl.dsp.window.close({ window = "address:%s" })`, addr),
-					"closewindow address:"+addr)
-			}
-			cmd := exec.Command(browser, "--app="+url)
-			cmd.Env = env.list()
-			if err := cmd.Start(); err != nil {
-				return err
-			}
-			go cmd.Wait()
-			// la ventana la crea el proceso del navegador que ya estaba
-			// abierto, así que se la busca por título y se ajusta después
-			for i := 0; i < 40; i++ {
-				time.Sleep(250 * time.Millisecond)
-				if w := findWindows(env); len(w) > 0 {
-					a := w[0]
-					hyprDispatch(env, fmt.Sprintf(`hl.dsp.window.float({ action = "enable", window = "address:%s" })`, a),
-						"setfloating address:"+a)
-					hyprDispatch(env, fmt.Sprintf(`hl.dsp.window.resize({ x = %d, y = %d, window = "address:%s" })`, width, height, a),
-						fmt.Sprintf("resizewindowpixel exact %d %d,address:%s", width, height, a))
-					hyprDispatch(env, "", "centerwindow")
-					return nil
-				}
-			}
-			return nil // abrió, aunque no se pudo ajustar
-		}
-	}
-	cmd := exec.Command("xdg-open", url)
-	cmd.Env = env.list()
-	return cmd.Start()
-}
-
-type hyprClient struct {
-	Address string `json:"address"`
-	Title   string `json:"title"`
-}
-
-func findWindows(env envMap) []string {
-	cmd := exec.Command("hyprctl", "clients", "-j")
-	cmd.Env = env.list()
-	out, err := cmd.Output()
+// Open muestra la agenda en el panel. Con focus toma el teclado al abrirse;
+// sin él (apertura automática) no interrumpe lo que se esté escribiendo.
+// Si ya hay un panel abierto, el proceso nuevo lo reutiliza y termina.
+func Open(path string, width, height int, focus bool) error {
+	self, err := os.Executable()
 	if err != nil {
-		return nil
+		return err
 	}
-	var cs []hyprClient
-	if json.Unmarshal(out, &cs) != nil {
-		return nil
+	// el PATH del servicio puede no incluir ~/.local/bin
+	panel := filepath.Join(filepath.Dir(self), panelBin)
+	args := []string{"--file", path, "--redus", self,
+		"--width", strconv.Itoa(width), "--height", strconv.Itoa(height)}
+	if !focus {
+		args = append(args, "--no-focus")
 	}
-	var res []string
-	for _, c := range cs {
-		if c.Title == Title {
-			res = append(res, c.Address)
-		}
+	cmd := exec.Command(panel, args...)
+	env := sessionEnv()
+	if !env.has("GSK_RENDERER") {
+		env["GSK_RENDERER"] = "cairo" // dibujar por CPU: la mitad de memoria
 	}
-	return res
+	cmd.Env = env.list()
+	cmd.Stderr = os.Stderr
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true} // sobrevive a la terminal
+	if err := cmd.Start(); err != nil {
+		return fmt.Errorf("abriendo el panel (¿falta make install?): %w", err)
+	}
+	return waitStarted(cmd, 1500*time.Millisecond)
 }
 
-// hyprDispatch prueba la sintaxis Lua (Hyprland ≥ 0.55) y, si falla, la clásica.
-func hyprDispatch(env envMap, lua, classic string) {
-	if lua != "" {
-		cmd := exec.Command("hyprctl", "dispatch", lua)
-		cmd.Env = env.list()
-		out, err := cmd.CombinedOutput()
-		if err == nil && strings.TrimSpace(string(out)) == "ok" {
-			return
+// waitStarted devuelve el error si el proceso falla durante d (p. ej. sin
+// pantalla). Seguir vivo, o terminar bien, cuenta como abierto.
+func waitStarted(cmd *exec.Cmd, d time.Duration) error {
+	done := make(chan error, 1)
+	go func() { done <- cmd.Wait() }()
+	select {
+	case err := <-done:
+		if err != nil {
+			return fmt.Errorf("el panel se cerró al abrir: %w", err)
 		}
+		return nil
+	case <-time.After(d):
+		return nil
 	}
-	if classic == "" {
-		return
-	}
-	args := append([]string{"dispatch"}, strings.SplitN(classic, " ", 2)...)
-	cmd := exec.Command("hyprctl", args...)
-	cmd.Env = env.list()
-	_ = cmd.Run()
 }
 
 type envMap map[string]string
